@@ -1,5 +1,6 @@
 ObjC.import('Foundation');
-var src = $.NSString.stringWithContentsOfFileEncodingError('<skill>/app/main.js', 4, null).js;
+var MAIN = $.NSProcessInfo.processInfo.environment.objectForKey('PLUGIN_MAIN_JS').js;   /* set by test_plugin.sh */
+var src = $.NSString.stringWithContentsOfFileEncodingError(MAIN, 4, null).js;
 var log = [], handlers = [];
 function El(tag) { var e = { tag: tag, style: {}, dataset: {}, children: [], classList: { add: function(){}, contains: function(){ return false } }, clientWidth: 800, clientHeight: 450, isConnected: true, textContent: '', value: '0',
   appendChild: function(c){ this.children.push(c); return c }, addEventListener: function(t, f){ handlers.push({el: this, t: t, f: f}) },

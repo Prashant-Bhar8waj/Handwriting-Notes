@@ -1,7 +1,7 @@
 # The notes app
 
 What it can do, what changed, and what could be better. Any session that works on the app reads this first and adds a line after
-every change. The how-to is in the skill: `<skill>/SKILL.md`.
+every change. The how-to is in the skill: `SKILL.md` in this folder.
 
 ## What it is
 

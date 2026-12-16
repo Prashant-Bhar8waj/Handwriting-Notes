@@ -7,7 +7,8 @@ description: Prashant's study notes system. Makes notes in his own handwriting f
 
 ## Start here (this works from any folder)
 
-Everything has a fixed home, given as absolute paths, so it does not matter where the session was opened. Other
+Everything has a fixed home, so it does not matter where the session was opened. `<skill>` below means the folder
+this file is in (the base directory of this skill). Other
 folders' sessions do not load the ERA project memory, so the rules that matter are repeated in this file.
 
 | What | Where |
@@ -43,7 +44,8 @@ and gets a link: `ln -s <skill>/tools/<file> /Users/prashantbhardwaj/ERA/handwri
 - Apple Notes: never move notes with pictures by script, never mix two sets in "Imported Notes" (see the import section).
 - Company-internal material stays in the user's own notes and is marked internal.
 - `pip install` is blocked for the assistant here: give the user the command to run.
-- Git: commit only when the user asks. Two repositories. This skill folder: remote on the user's personal GitHub
+- Git: commit only when the user asks. No AI attribution anywhere: no co-author line in commit messages, no AI or
+  assistant names in the repository's files or on GitHub. The user asked for this on 16 Dec 2026. Two repositories. This skill folder: remote on the user's personal GitHub
   (never a company account), commit identity as in `~/ERA/blog`. The notes folder `handwriting_font`: local history
   only. The user said: "dont push the notes but only github skills". Never add a remote to the notes folder, and
   never copy note content, the handwriting font or company-internal material into this skill folder.

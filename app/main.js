@@ -118,38 +118,65 @@ const TERM_COLOURS = ['orange', 'green', 'blue', 'red', 'purple'];
 function hw(g, s, x, y, col, align, size) { g.font = (size || 15) + 'px PrashantHandwriting, sans-serif'; g.fillStyle = col; g.textAlign = align || 'left'; g.textBaseline = 'middle'; g.fillText(s, x, y); }
 function arrow2(g, a, b, col, w) { seg(g, a, b, col, w); const t = Math.atan2(b[1] - a[1], b[0] - a[0]), h = 7 + w;
   for (const [p, q] of [[b, t + Math.PI], [a, t]]) { seg(g, p, [p[0] + h * Math.cos(q + 0.45), p[1] + h * Math.sin(q + 0.45)], col, w); seg(g, p, [p[0] + h * Math.cos(q - 0.45), p[1] + h * Math.sin(q - 0.45)], col, w); } }
-function formulaWidget(el, spec) {
-  const box = make('div', el), v = {}, col = {}; let active = spec.terms[0].key;
-  spec.terms.forEach((t, i) => { v[t.key] = t.value; col[t.key] = TERM_COLOURS[i % TERM_COLOURS.length]; });
-  const head = make('div', box); head.style.cssText = 'font-size:28px;line-height:1.5;margin:4px 0 0;min-height:1.5em;';
-  const nums = make('div', box); nums.style.cssText = 'font-size:19px;line-height:1.45;margin:0 0 8px;color:var(--text-muted);height:4.35em;overflow:hidden;';
-  const canvas = make('canvas', box); canvas.style.cssText = 'width:100%;aspect-ratio:' + (spec.ratio || '16 / 9') + ';display:block;border:1px solid var(--background-modifier-border);border-radius:6px;background:var(--background-primary);';
-  const meaning = make('div', box); meaning.style.cssText = 'margin:10px 0 4px;padding:6px 12px;border-left:4px solid var(--background-modifier-border);line-height:1.4;height:7.4em;overflow:hidden;box-sizing:border-box;';
-  const controls = make('div', box); controls.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 22px;margin:8px 0 10px;';
-  const spans = [], numSpans = [], heads = {};
-  function line(parent, list, isNum) { spec.parts.forEach(part => {
-    if (typeof part === 'string') { make('span', parent, { textContent: part }); return; }
-    const sp = make('span', parent); sp.dataset.key = part.t; sp.style.cursor = 'pointer'; sp.style.padding = '0 3px'; sp.style.borderRadius = '4px';
-    sp.addEventListener('click', () => { active = part.t; draw(); }); list.push(sp); if (!isNum) sp.textContent = part.t; }); }
-  make('span', head, { textContent: spec.left + ' = ' }); line(head, spans, false);
-  make('span', nums, { textContent: spec.left + ' = ' }); line(nums, numSpans, true); const res = make('span', nums);
-  spec.terms.forEach(t => { const wrap = make('label', controls); wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;flex:1 1 200px;min-width:0;font-size:16px;';
-    heads[t.key] = make('span', wrap); heads[t.key].style.cssText = 'display:block;height:2.9em;line-height:1.4;overflow:hidden;'; const inp = make('input', wrap, { type: 'range', min: t.min, max: t.max, step: t.step, value: t.value }); inp.style.width = '100%';
-    inp.addEventListener('input', () => { v[t.key] = +inp.value; active = t.key; draw(); }); });
-  function draw() { const C = palette(); C.purple = document.body.classList.contains('theme-dark') ? '#c79bff' : '#8a4fd3';
-    const byKey = {}; spec.terms.forEach(t => byKey[t.key] = t);
-    for (const list of [spans, numSpans]) list.forEach(sp => { const k = sp.dataset.key; sp.style.color = C[col[k]]; sp.style.background = k === active ? 'var(--background-modifier-hover)' : 'transparent'; sp.style.borderBottom = k === active ? '3px solid ' + C[col[k]] : '3px solid transparent'; });
-    numSpans.forEach(sp => { sp.textContent = byKey[sp.dataset.key].fmt(v[sp.dataset.key]); });
-    spec.terms.forEach(t => { heads[t.key].textContent = t.key + '  ' + t.fmt(v[t.key]) + (t.unit ? ' ' + t.unit : ''); heads[t.key].style.color = C[col[t.key]]; });
-    const r = spec.result(v); res.textContent = ' = ' + r.text; res.style.color = r.ok === false ? C.red : C.ink;
-    meaning.textContent = active + ': ' + byKey[active].meaning; meaning.style.borderLeftColor = C[col[active]];
-    const b = begin(canvas); if (!b) return; const cc = {}; spec.terms.forEach(t => cc[t.key] = C[col[t.key]]);
-    spec.draw(b[0], b[1], b[2], v, active, C, cc); }
+function tint(hex, a) { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); return m ? 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + a + ')' : hex; }
+/* Draws 3D items (lines, points, see-through polygons, labels; z is up) as seen from a camera circling 'target'.
+   Items with key === active are drawn thick with a glow. */
+function drawScene(g, W, H, items, view, sc, C, title, active) {
+  const T = sc.target, eye = [T[0] + sc.dist * Math.cos(view.el) * Math.sin(view.az), T[1] - sc.dist * Math.cos(view.el) * Math.cos(view.az), T[2] + sc.dist * Math.sin(view.el)];
+  const fw = V3.unit(V3.sub(T, eye)), rt = V3.unit(V3.cross(fw, [0, 0, 1])), up = V3.cross(rt, fw), F = H * 1.55;
+  const pr = p => { const q = V3.sub(p, eye), z = Math.max(V3.dot(q, fw), 0.05); return [W / 2 + F * V3.dot(q, rt) / z, H / 2 - F * V3.dot(q, up) / z, z]; };
+  const list = items.filter(i => i.t !== 'label').map(i => { const ps = i.t === 'line' ? [pr(i.a), pr(i.b)] : i.t === 'pt' ? [pr(i.p)] : i.pts.map(pr); return { i, ps, z: ps.reduce((s0, q) => s0 + q[2], 0) / ps.length + (i.t === 'poly' ? 0.02 : 0) - (active && i.key === active ? 100 : 0) }; }).sort((x, y) => y.z - x.z);
+  for (const { i, ps } of list) { const hot = active && i.key === active;
+    if (i.t === 'line') { if (hot) seg(g, ps[0], ps[1], tint(i.col, 0.28), i.w + 12); if (i.dash) g.setLineDash([6, 5]); seg(g, ps[0], ps[1], i.col, hot ? i.w * 1.9 : i.w); g.setLineDash([]); }
+    else if (i.t === 'pt') { const k = Math.min(sc.dist / ps[0][2], 1.8); if (hot) disc(g, ps[0], i.r * k + 8, tint(i.col, 0.28)); if (i.shade) g.globalAlpha = Math.max(0.35, Math.min(1, 1.7 - ps[0][2] / sc.dist)); disc(g, ps[0], i.r * k * (hot ? 1.3 : 1), i.col); g.globalAlpha = 1; }
+    else { g.beginPath(); ps.forEach((q, n) => n ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fillStyle = i.fill; g.fill(); } }
+  items.filter(i => i.t === 'label').forEach(i => { const q = pr(i.p), hot = active && i.key === active; hw(g, i.s, q[0] + (i.dx || 0), q[1] + (i.dy || 0), i.col, 'center', hot ? 18 : 15); });
+  if (title) hw(g, title, W / 2, 16, C.ink, 'center', 17);
+}
+function dragToTurn(canvas, view, redraw) { let drag = null; canvas.style.touchAction = 'none'; canvas.style.cursor = 'grab';
+  canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, view.az, view.el]; canvas.style.cursor = 'grabbing'; if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId); e.preventDefault(); });
+  canvas.addEventListener('pointermove', e => { if (!drag) return; view.az = drag[2] - (e.clientX - drag[0]) * 0.008; view.el = Math.max(-0.15, Math.min(1.5, drag[3] + (e.clientY - drag[1]) * 0.006)); redraw(); });
+  const end = () => { drag = null; canvas.style.cursor = 'grab'; }; canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); }
+
+/* A formula as a row of coloured chips (symbol on top, its current number below), fractions stacked like in a book,
+   a drawing, one line that explains the chosen term, and one coloured slider per term.
+   three = true: the drawing is a 3D scene (spec.scene) that turns by dragging. */
+function formulaWidget(el, spec, three) {
+  const box = make('div', el), v = {}, col = {}, byKey = {}; let active = spec.terms[0].key; const view = { az: 0.5, el: 0.32 };
+  box.style.cssText = 'margin:10px 0 18px;padding:14px 16px 12px;border:1px solid var(--background-modifier-border);border-radius:14px;background:var(--background-primary);';
+  spec.terms.forEach((t, i) => { v[t.key] = t.value; col[t.key] = TERM_COLOURS[i % TERM_COLOURS.length]; byKey[t.key] = t; });
+  const head = make('div', box); head.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:74px;';
+  const chips = [], op = (parent, text) => { const o = make('span', parent, { textContent: text.replace(/ x /g, ' × ') }); o.style.cssText = 'font-family:var(--font-interface);font-size:22px;color:var(--text-muted);white-space:pre;'; return o; };
+  const chip = (parent, key) => { const c = make('span', parent); c.style.cssText = 'display:inline-flex;flex-direction:column;align-items:center;min-width:3.1em;padding:3px 10px 4px;border-radius:12px;border:2px solid transparent;cursor:pointer;transition:transform .12s, box-shadow .12s;';
+    const sym = make('span', c, { textContent: key }); sym.style.cssText = 'font-size:26px;line-height:1.15;'; const val = make('span', c); val.style.cssText = 'font-size:14px;line-height:1.2;color:var(--text-muted);white-space:nowrap;';
+    c.addEventListener('click', () => { active = key; draw(); }); chips.push({ c, sym, val, key }); };
+  const put = (parent, parts) => parts.forEach(part => { if (typeof part === 'string') { op(parent, part); return; } if (part.t) { chip(parent, part.t); return; }
+    const fr = make('span', parent); fr.style.cssText = 'display:inline-flex;flex-direction:column;align-items:stretch;'; const num = make('span', fr), den = make('span', fr);
+    num.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:4px;padding:0 6px 4px;'; den.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 6px 0;border-top:2px solid var(--text-muted);'; put(num, part.frac[0]); put(den, part.frac[1]); });
+  const lhs = make('span', head, { textContent: spec.left }); lhs.style.cssText = 'font-size:28px;'; op(head, ' = '); put(head, spec.parts); op(head, ' = ');
+  const big = make('span', head); big.style.cssText = 'font-size:26px;padding:6px 14px;border-radius:12px;background:var(--background-secondary);white-space:nowrap;';
+  const rest = make('div', box); rest.style.cssText = 'height:3.1em;line-height:1.45;overflow:hidden;margin:6px 2px 8px;color:var(--text-muted);font-size:17px;';
+  const canvas = make('canvas', box); canvas.style.cssText = 'width:100%;aspect-ratio:' + (spec.ratio || '16 / 9') + ';display:block;border-radius:12px;border:1px solid var(--background-modifier-border);background:linear-gradient(180deg, var(--background-primary), var(--background-secondary));';
+  const meaning = make('div', box); meaning.style.cssText = 'margin:12px 0 10px;padding:8px 14px;border-radius:10px;border-left:5px solid transparent;line-height:1.4;height:6.4em;overflow:hidden;box-sizing:border-box;';
+  const controls = make('div', box); controls.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit, minmax(230px, 1fr));gap:10px 26px;';
+  const rows = {}; spec.terms.forEach(t => { const wrap = make('label', controls); wrap.style.cssText = 'display:flex;flex-direction:column;gap:1px;min-width:0;cursor:pointer;';
+    const top = make('span', wrap); top.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:8px;height:1.5em;overflow:hidden;white-space:nowrap;';
+    const name = make('span', top, { textContent: t.key }); name.style.cssText = 'font-size:20px;'; const val = make('span', top); val.style.cssText = 'font-size:18px;';
+    const inp = make('input', wrap, { type: 'range', min: t.min, max: t.max, step: t.step, value: t.value }); inp.style.cssText = 'width:100%;margin:2px 0;';
+    const unit = make('span', wrap, { textContent: t.unit || '' }); unit.style.cssText = 'font-size:13px;color:var(--text-muted);height:1.4em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;';
+    inp.addEventListener('input', () => { v[t.key] = +inp.value; active = t.key; draw(); }); wrap.addEventListener('click', () => { if (active !== t.key) { active = t.key; draw(); } }); rows[t.key] = { name, val, inp }; });
+  if (three) { const bar = make('div', box); bar.style.cssText = 'display:flex;align-items:center;gap:14px;margin-top:10px;color:var(--text-muted);font-size:14px;'; make('span', bar, { textContent: 'drag the drawing to turn it' }); button(bar, 'Front view', () => { view.az = 0.5; view.el = 0.32; draw(); }); dragToTurn(canvas, view, () => draw()); }
+  function draw() { const C = palette(); C.purple = document.body.classList.contains('theme-dark') ? '#c79bff' : '#8a4fd3'; const cc = {}; spec.terms.forEach(t => cc[t.key] = C[col[t.key]]);
+    chips.forEach(({ c, sym, val, key }) => { const on = key === active; sym.style.color = cc[key]; val.textContent = byKey[key].fmt(v[key]); c.style.background = tint(cc[key], on ? 0.22 : 0.10); c.style.borderColor = on ? cc[key] : 'transparent'; c.style.transform = on ? 'translateY(-2px)' : 'none'; c.style.boxShadow = on ? '0 4px 10px ' + tint(cc[key], 0.35) : 'none'; });
+    spec.terms.forEach(t => { const r = rows[t.key]; r.name.style.color = cc[t.key]; r.val.textContent = t.fmt(v[t.key]); r.val.style.color = t.key === active ? cc[t.key] : ''; r.inp.style.accentColor = cc[t.key]; });
+    const res = spec.result(v), cut = res.text.search(/\s{2,}/), headTxt = (cut < 0 ? res.text : res.text.slice(0, cut)).replace(/[.:]$/, ''), short = headTxt.length <= 24; big.textContent = short ? headTxt : 'no answer'; big.style.color = res.ok === false ? C.red : C.ink; rest.textContent = short ? (cut < 0 ? '' : res.text.slice(cut).trim()) : res.text;
+    meaning.textContent = active + ': ' + byKey[active].meaning; meaning.style.borderLeftColor = cc[active]; meaning.style.background = tint(cc[active], 0.08);
+    const b = begin(canvas); if (!b) return; if (three) { const sc = spec.scene(v, C, cc); drawScene(b[0], b[1], b[2], sc, view, spec, C, null, active); } else spec.draw(b[0], b[1], b[2], v, active, C, cc); }
   watch(canvas, draw);
 }
 
 const FORMULAS = {
-  pinhole: { left: 'u', ratio: '16 / 9', parts: [{ t: 'fx' }, ' x ', { t: 'X' }, ' / ', { t: 'Z' }, ' + ', { t: 'cx' }],
+  pinhole: { left: 'u', ratio: '16 / 9', parts: [{ t: 'fx' }, ' x ', { frac: [[{ t: 'X' }], [{ t: 'Z' }]] }, ' + ', { t: 'cx' }],
     terms: [
       { key: 'fx', min: 300, max: 1500, step: 10, value: 800, unit: 'pixels', fmt: x => x.toFixed(0), meaning: 'the focal length. It is how far the picture plane is from the camera centre. Bigger fx: the plane moves away, the picture is zoomed in, the point lands further from the middle.' },
       { key: 'X', min: -1.2, max: 1.2, step: 0.01, value: 0.2, unit: 'm', fmt: x => x.toFixed(2), meaning: 'how far the point is to the side of the axis. More to the side in the world means more to the side in the picture.' },
@@ -169,7 +196,7 @@ const FORMULAS = {
       disc(g, P, 7, C.ink); hw(g, 'the point', P[0], P[1] - 16 * Math.sign(v.X || 1), C.ink, 'center', 14);
       disc(g, hit, 6, C.red); hw(g, 'u = ' + u.toFixed(0), px - 10, hit[1] - 12 * Math.sign(v.X || 1), C.red, 'right', 15); } },
 
-  depth: { left: 'Z', ratio: '16 / 9', parts: [{ t: 'f' }, ' x ', { t: 'b' }, ' / ', { t: 'd' }],
+  depth: { left: 'Z', ratio: '16 / 9', parts: [{ frac: [[{ t: 'f' }, ' x ', { t: 'b' }], [{ t: 'd' }]] }],
     terms: [
       { key: 'f', min: 300, max: 1500, step: 10, value: 800, unit: 'pixels', fmt: x => x.toFixed(0), meaning: 'the focal length. A longer lens magnifies the shift, so the same shift then belongs to a point that is further away.' },
       { key: 'b', min: 0.05, max: 1, step: 0.01, value: 0.5, unit: 'm', fmt: x => x.toFixed(2), meaning: 'the baseline: the step between the two photos. A bigger step makes every shift bigger, so depth is easier to measure.' },
@@ -299,7 +326,7 @@ Object.assign(FORMULAS, {
       if (den > 0.02) { const hit = [O[0] + R * Math.sin(a) / den, py]; seg(g, C2, hit, C.red, 1.8); if (hit[0] < W - 10) { disc(g, hit, 6, C.red); hw(g, 'x', hit[0], py - 14, C.red, 'center'); } }
       disc(g, O, 5, C.ink); disc(g, C2, 6, C.red); disc(g, S, 6, C.orange); hw(g, 'on the ball', S[0] + 10, S[1] + 14, C.orange, 'left', 13); hw(g, 'second viewpoint', C2[0] + 12, C2[1] + 4, C.red, 'left', 13); } },
 
-  weak: { left: 'x', ratio: '16 / 9', parts: [{ t: 'f' }, ' x 0.2 / ', { t: 'Z-avg' }],
+  weak: { left: 'x', ratio: '16 / 9', parts: [{ frac: [[{ t: 'f' }, ' x 0.2'], [{ t: 'Z-avg' }]] }],
     terms: [
       { key: 'f', min: 300, max: 1500, step: 10, value: 800, unit: 'pixels', fmt: x => x.toFixed(0), meaning: 'the focal length, as in the pinhole.' },
       { key: 'Z-avg', min: 1, max: 6, step: 0.05, value: 2, unit: 'm', fmt: x => x.toFixed(2), meaning: 'ONE depth for the whole object: the depth of its middle. Weak perspective pretends every part of the object is this far away.' },
@@ -346,7 +373,7 @@ Object.assign(FORMULAS, {
 
 /* ---- more formulas: the camera basics set ("The camera itself") ------------------------------------------------------- */
 Object.assign(FORMULAS, {
-  box: { left: 'picture', ratio: '16 / 9', parts: [{ t: 'box' }, ' x ', { t: 'H' }, ' / ', { t: 'dist' }],
+  box: { left: 'picture', ratio: '16 / 9', parts: [{ frac: [[{ t: 'box' }, ' x ', { t: 'H' }], [{ t: 'dist' }]] }],
     terms: [
       { key: 'box', min: 0.1, max: 1, step: 0.01, value: 0.3, unit: 'm: from the hole to the back wall', fmt: x => x.toFixed(2), meaning: 'the depth of the dark box. A deeper box lets the rays spread further before they hit the wall, so the picture is bigger. This is the focal length.' },
       { key: 'H', min: 0.2, max: 2, step: 0.05, value: 1, unit: 'm: how tall the thing is', fmt: x => x.toFixed(2), meaning: 'the real size of the thing. Twice as tall in the world, twice as tall on the wall.' },
@@ -370,7 +397,7 @@ Object.assign(FORMULAS, {
       hw(g, 'depth Z', (O[0] + P[0]) / 2, O[1] + 16, cc.Z, 'center', 14); hw(g, 'X', P[0] + 12, (O[1] + P[1]) / 2, cc.X, 'left', 14); hw(g, 'distance', (O[0] + P[0]) / 2 - 10, (O[1] + P[1]) / 2 - 14 * Math.sign(v.X || 1), C.red, 'center', 14);
       disc(g, O, 6, C.ink); disc(g, P, 7, C.ink); hw(g, 'camera centre', O[0], O[1] - 16, C.soft, 'left', 13); } },
 
-  plane: { left: 'x', ratio: '16 / 9', parts: [{ t: 'f' }, ' x ', { t: 'X' }, ' / ', { t: 'Z' }],
+  plane: { left: 'x', ratio: '16 / 9', parts: [{ frac: [[{ t: 'f' }, ' x ', { t: 'X' }], [{ t: 'Z' }]] }],
     terms: [
       { key: 'f', min: 2, max: 12, step: 0.5, value: 4, unit: 'mm', fmt: x => x.toFixed(1), meaning: 'the focal length in millimetres: how far the image plane is from the camera centre. Both planes in the drawing move with it.' },
       { key: 'X', min: -1, max: 1, step: 0.02, value: 0.2, unit: 'm to the side', fmt: x => (x < 0 ? '(' + x.toFixed(2) + ')' : x.toFixed(2)), meaning: 'how far the point is to the side of the axis.' },
@@ -383,7 +410,7 @@ Object.assign(FORMULAS, {
       disc(g, O, 6, C.ink); disc(g, P, 7, C.ink); disc(g, back, 6, C.red); disc(g, front, 6, C.red);
       hw(g, 'real image plane', O[0] - pf, 16, C.ink, 'center', 13); hw(g, 'front copy', O[0] + pf, 16, C.blue, 'center', 13); hw(g, 'upside down here', back[0] - 8, back[1], C.red, 'right', 13); hw(g, 'same place, upright', front[0] + 8, front[1] - 12 * Math.sign(v.X || 1), C.red, 'left', 13); } },
 
-  pp: { left: 'error', ratio: '16 / 9', parts: [{ t: 'off' }, ' / ', { t: 'f' }, ' x ', { t: 'Z' }],
+  pp: { left: 'error', ratio: '16 / 9', parts: [{ frac: [[{ t: 'off' }], [{ t: 'f' }]] }, ' x ', { t: 'Z' }],
     terms: [
       { key: 'off', min: 0, max: 30, step: 1, value: 5, unit: 'pixels: how wrong the principal point is', fmt: x => x.toFixed(0), meaning: 'the gap between where the axis really hits the sensor and where you assumed it. Assuming "the middle of the picture" is the usual mistake.' },
       { key: 'f', min: 300, max: 1500, step: 10, value: 800, unit: 'pixels', fmt: x => x.toFixed(0), meaning: 'the focal length. Dividing the pixel gap by it gives the angle by which every direction is off.' },
@@ -394,7 +421,7 @@ Object.assign(FORMULAS, {
       if (v.off > 0) { seg(g, [ex, O[1]], [ex, ey], cc.off, act === 'off' ? 7 : 5); hw(g, (v.off / v.f * v.Z * 1000).toFixed(1) + ' mm', ex + 10, (O[1] + ey) / 2, cc.off, 'left', 15); }
       disc(g, O, 6, C.ink); hw(g, 'where the thing really is', W - 16, O[1] + 16, C.green, 'right', 13); hw(g, 'where you think it is', W - 16, 18, C.red, 'right', 13); hw(g, 'the angle is drawn ' + k + ' times too big', O[0], H - 12, C.soft, 'left', 13); } },
 
-  size: { left: 'size', ratio: '16 / 9', parts: [{ t: 'f' }, ' x ', { t: 'H' }, ' / ', { t: 'dist' }],
+  size: { left: 'size', ratio: '16 / 9', parts: [{ frac: [[{ t: 'f' }, ' x ', { t: 'H' }], [{ t: 'dist' }]] }],
     terms: [
       { key: 'f', min: 200, max: 2000, step: 10, value: 800, unit: 'pixels', fmt: x => x.toFixed(0), meaning: 'the focal length. Longer: things are bigger in the picture and the camera sees a narrower angle. Shorter: smaller things, wider view.' },
       { key: 'H', min: 0.5, max: 2.5, step: 0.05, value: 1.8, unit: 'm tall', fmt: x => x.toFixed(2), meaning: 'the real height of the person.' },
@@ -406,7 +433,7 @@ Object.assign(FORMULAS, {
       const sc = Math.min((W - lw - 40) / 640, (H - 50) / 480), fx = lw + 24, fy = (H - 480 * sc) / 2; poly(g, [[fx, fy], [fx + 640 * sc, fy], [fx + 640 * sc, fy + 480 * sc], [fx, fy + 480 * sc]], C.ink, 2); hw(g, 'the picture', fx, fy - 12, C.soft, 'left', 13);
       const ph = Math.min(s, 480) * sc, cx = fx + 320 * sc, cy = fy + 240 * sc; g.fillStyle = s > 480 ? C.red : cc.H; g.fillRect(cx - Math.max(3, ph * 0.12), cy - ph / 2, Math.max(6, ph * 0.24), ph); if (s <= 440) disc(g, [cx, cy - ph / 2 - 7 * Math.min(1, ph / 60)], Math.max(2.5, ph * 0.07), cc.H); } },
 
-  fpix: { left: 'f', ratio: '16 / 8', parts: [{ t: 'mm' }, ' / ', { t: 'pixel' }],
+  fpix: { left: 'f', ratio: '16 / 8', parts: [{ frac: [[{ t: 'mm' }], [{ t: 'pixel' }]] }],
     terms: [
       { key: 'mm', min: 2, max: 16, step: 0.5, value: 4, unit: 'mm: the focal length printed on the lens', fmt: x => x.toFixed(1), meaning: 'the focal length as the lens maker gives it, in millimetres. It is a real length inside the camera.' },
       { key: 'pixel', min: 0.001, max: 0.01, step: 0.0005, value: 0.005, unit: 'mm: the width of one pixel', fmt: x => x.toFixed(4), meaning: 'the width of one pixel on the sensor. Dividing by it asks: how many pixels, laid side by side, are as long as the focal length?' }],
@@ -439,7 +466,7 @@ Object.assign(FORMULAS, {
       seg(g, [sx, O[1] - hs], [sx, O[1] + hs], cc.sensor, act === 'sensor' ? 8 : 5); arrow2(g, [sx, H - 14], [O[0], H - 14], cc.f, act === 'f' ? 5 : 2.5); arc(g, O, 60, -a, 0, C.red, 3); hw(g, (a / RAD).toFixed(1), O[0] + 70, O[1] - 14, C.red, 'left', 14);
       disc(g, O, 6, C.ink); hw(g, 'sensor', sx, O[1] - hs - 12, cc.sensor, 'center', 13); hw(g, 'camera centre', O[0], O[1] + 18, C.soft, 'center', 13); hw(g, 'what the camera sees', W - 14, 16, C.soft, 'right', 13); } },
 
-  aspect: { left: 'ratio', ratio: '16 / 9', parts: [{ t: 'wide' }, ' / ', { t: 'high' }],
+  aspect: { left: 'ratio', ratio: '16 / 9', parts: [{ frac: [[{ t: 'wide' }], [{ t: 'high' }]] }],
     terms: [
       { key: 'wide', min: 320, max: 1920, step: 16, value: 640, unit: 'pixels wide', fmt: x => x.toFixed(0), meaning: 'the number of columns of the picture.' },
       { key: 'high', min: 240, max: 1440, step: 16, value: 480, unit: 'pixels high', fmt: x => x.toFixed(0), meaning: 'the number of rows of the picture.' },
@@ -458,7 +485,7 @@ function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.283
 const fSP = s => 1 / (1 / 4 - 1 / (s * 1000));          /* image distance in mm for a 4 mm lens and an object s metres away */
 
 Object.assign(FORMULAS, {
-  aperture: { left: 'N', ratio: '16 / 9', parts: [{ t: 'f' }, ' / ', { t: 'D' }],
+  aperture: { left: 'N', ratio: '16 / 9', parts: [{ frac: [[{ t: 'f' }], [{ t: 'D' }]] }],
     terms: [
       { key: 'f', min: 2, max: 16, step: 0.5, value: 4, unit: 'mm: focal length', fmt: x => x.toFixed(1), meaning: 'the focal length. A longer lens spreads the same light over a bigger picture, so it needs a wider opening for the same brightness. That is why the f-number is a ratio.' },
       { key: 'D', min: 0.25, max: 8, step: 0.05, value: 2, unit: 'mm: width of the opening', fmt: x => x.toFixed(2), meaning: 'the diameter of the opening (the aperture). Twice the diameter is four times the area, so four times the light.' }],
@@ -469,7 +496,7 @@ Object.assign(FORMULAS, {
       arrow2(g, [lx + 16, yc - hD], [lx + 16, yc + hD], cc.D, act === 'D' ? 5 : 2.5); arrow2(g, [lx, H - 14], [fx, H - 14], cc.f, act === 'f' ? 5 : 2.5); seg(g, [fx, yc - lensH], [fx, yc + lensH], C.ink, 4); hw(g, 'sensor', fx, yc - lensH - 12, C.soft, 'center', 13); hw(g, 'light', 24, yc - hD - 12, C.soft, 'left', 13); hw(g, 'the opening', lx, yc - lensH - 22, C.soft, 'center', 13);
       const rel = Math.min((2 * v.D / v.f) ** 2, 4.2), bx = W - 70, bh = H - 60; seg(g, [bx, H - 30], [bx, H - 30 - bh], C.faint, 14); seg(g, [bx, H - 30], [bx, H - 30 - bh * rel / 4.2], C.orange, 14); hw(g, 'light', bx, 14, C.orange, 'center', 13); const y2 = H - 30 - bh / 4.2; seg(g, [bx - 14, y2], [bx + 14, y2], C.ink, 1.5); hw(g, 'f/2', bx - 18, y2, C.soft, 'right', 12); } },
 
-  light: { left: 'light', ratio: '16 / 9', parts: [{ t: 'time' }, ' x ', { t: 'ISO' }, ' / ', { t: 'N' }, '^2'],
+  light: { left: 'light', ratio: '16 / 9', parts: [{ frac: [[{ t: 'time' }, ' x ', { t: 'ISO' }], [{ t: 'N' }, ' x ', { t: 'N' }]] }],
     terms: [
       { key: 'time', min: 0.5, max: 40, step: 0.5, value: 10, unit: 'thousandths of a second: shutter time', fmt: x => (x / 1000).toFixed(4), meaning: 'how long the sensor collects light. Twice as long, twice as bright. The price: moving things smear.' },
       { key: 'ISO', min: 100, max: 3200, step: 100, value: 100, unit: 'gain', fmt: x => x.toFixed(0), meaning: 'how much the signal is amplified after it was collected. Twice the ISO, twice as bright. The price: the noise is amplified too. No new light comes in.' },
@@ -539,7 +566,7 @@ Object.assign(FORMULAS, {
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const base = i < nx / 2 ? 0.42 : 0.56; g.fillStyle = grey(base * (1 + gauss(r) / snr)); g.fillRect(x0 + i * cw, y0 + j * ch, cw + 0.6, ch + 0.6); }
       hw(g, 'a grey wall with a slightly brighter right half, as one camera sees it', x0, 16, C.soft, 'left', 13); hw(g, 'with little light the step drowns in the noise', x0, H - 12, C.soft, 'left', 13); } },
 
-  range: { left: 'range', ratio: '16 / 8', parts: [{ t: 'full' }, ' / ', { t: 'noise' }],
+  range: { left: 'range', ratio: '16 / 8', parts: [{ frac: [[{ t: 'full' }], [{ t: 'noise' }]] }],
     terms: [
       { key: 'full', min: 1000, max: 60000, step: 500, value: 10000, unit: 'units of charge: when a pixel is full', fmt: x => x.toFixed(0), meaning: 'how much charge a pixel can hold before it is full. More light than that just reads "white". Bigger pixels hold more.' },
       { key: 'noise', min: 1, max: 30, step: 0.5, value: 5, unit: 'units of charge: the noise with no light', fmt: x => x.toFixed(1), meaning: 'the noise the electronics add even in the dark. Anything fainter than this is lost in it.' }],
@@ -656,25 +683,46 @@ const SCENES = {
 
 function view3d(el, name) {
   const sc = SCENES[name]; if (!sc) { make('div', el, { textContent: 'view3d: unknown scene "' + name + '". Use ' + Object.keys(SCENES).join(', ') + '.' }); return; }
-  const ui = frame(el, '16 / 10'), v = {}, cache = {}; let az = 0.5, elv = 0.32, drag = null; ui.canvas.style.touchAction = 'none'; ui.canvas.style.cursor = 'grab'; ui.out.style.height = '3.4em';
+  const ui = frame(el, '16 / 10'), v = {}, cache = {}, view = { az: 0.5, el: 0.32 }; ui.out.style.height = '3.4em'; ui.canvas.style.borderRadius = '12px';
   sc.sliders.forEach(([k, text, min, max, step, val]) => { v[k] = val; const inp = slider(ui.controls, text, min, max, step, val, x => x.toFixed(step < 1 ? 2 : 0), () => { v[k] = +inp.value; draw(); }); });
   const hint = make('span', ui.controls, { textContent: 'drag the drawing to turn it' }); hint.style.cssText = 'color:var(--text-muted);font-size:14px;';
-  button(ui.controls, 'Front view', () => { az = 0.5; elv = 0.32; draw(); });
-  ui.canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, az, elv]; ui.canvas.style.cursor = 'grabbing'; if (ui.canvas.setPointerCapture) ui.canvas.setPointerCapture(e.pointerId); e.preventDefault(); });
-  ui.canvas.addEventListener('pointermove', e => { if (!drag) return; az = drag[2] - (e.clientX - drag[0]) * 0.008; elv = Math.max(-0.15, Math.min(1.5, drag[3] + (e.clientY - drag[1]) * 0.006)); draw(); });
-  const end = () => { drag = null; ui.canvas.style.cursor = 'grab'; }; ui.canvas.addEventListener('pointerup', end); ui.canvas.addEventListener('pointercancel', end);
-  function draw() { const b = begin(ui.canvas); if (!b) return; const [g, W, H] = b, C = palette(); C.purple = document.body.classList.contains('theme-dark') ? '#c79bff' : '#8a4fd3';
-    const res = sc.build(v, C, cache), T = sc.target, eye = [T[0] + sc.dist * Math.cos(elv) * Math.sin(az), T[1] - sc.dist * Math.cos(elv) * Math.cos(az), T[2] + sc.dist * Math.sin(elv)];
-    const fw = V3.unit(V3.sub(T, eye)), rt = V3.unit(V3.cross(fw, [0, 0, 1])), up = V3.cross(rt, fw), F = H * 1.55;
-    const pr = p => { const q = V3.sub(p, eye), z = Math.max(V3.dot(q, fw), 0.05); return [W / 2 + F * V3.dot(q, rt) / z, H / 2 - F * V3.dot(q, up) / z, z]; };
-    const list = res.items.filter(i => i.t !== 'label').map(i => { const ps = i.t === 'line' ? [pr(i.a), pr(i.b)] : i.t === 'pt' ? [pr(i.p)] : i.pts.map(pr); return { i, ps, z: ps.reduce((s0, q) => s0 + q[2], 0) / ps.length + (i.t === 'poly' ? 0.02 : 0) }; }).sort((x, y) => y.z - x.z);
-    for (const { i, ps, z } of list) { if (i.t === 'line') { if (i.dash) g.setLineDash([6, 5]); seg(g, ps[0], ps[1], i.col, i.w); g.setLineDash([]); }
-      else if (i.t === 'pt') { const k = sc.dist / z; if (i.shade) { g.globalAlpha = Math.max(0.35, Math.min(1, 1.7 - z / sc.dist)); } disc(g, ps[0], i.r * Math.min(k, 1.8), i.col); g.globalAlpha = 1; }
-      else { g.beginPath(); ps.forEach((q, n) => n ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fillStyle = i.fill; g.fill(); } }
-    res.items.filter(i => i.t === 'label').forEach(i => { const q = pr(i.p); hw(g, i.s, q[0] + (i.dx || 0), q[1] + (i.dy || 0), i.col, 'center', 15); });
-    hw(g, sc.title, W / 2, 16, C.ink, 'center', 17); ui.out.textContent = res.text || ''; ui.out.style.color = res.ok === false ? C.red : ''; }
+  button(ui.controls, 'Front view', () => { view.az = 0.5; view.el = 0.32; draw(); }); dragToTurn(ui.canvas, view, () => draw());
+  function draw() { const b = begin(ui.canvas); if (!b) return; const C = palette(); C.purple = document.body.classList.contains('theme-dark') ? '#c79bff' : '#8a4fd3';
+    const res = sc.build(v, C, cache); drawScene(b[0], b[1], b[2], res.items, view, sc, C, sc.title, null); ui.out.textContent = res.text || ''; ui.out.style.color = res.ok === false ? C.red : ''; }
   watch(ui.canvas, draw);
 }
+
+/* ---- formulas inside a 3D scene ------------------------------------------------------------------------------------------
+   Code block:  playground / formula3d <name>.  Click a term: its part of the scene glows. Drag the scene to turn it. */
+const FORMULAS3D = {
+  pinhole: { left: 'u', ratio: '16 / 10', target: [0.3, 2.3, 1.2], dist: 9.5, parts: [{ t: 'fx' }, ' x ', { frac: [[{ t: 'X' }], [{ t: 'Z' }]] }, ' + ', { t: 'cx' }],
+    terms: [
+      { key: 'fx', min: 400, max: 1400, step: 10, value: 800, unit: 'pixels: focal length', fmt: x => x.toFixed(0), meaning: 'the focal length: how far the picture plane stands from the camera centre. Slide it and the whole plane moves along the axis. Further away means a bigger picture of the same thing.' },
+      { key: 'X', min: -1.5, max: 1.5, step: 0.05, value: 0.7, unit: 'm to the side', fmt: x => (x < 0 ? '(' + x.toFixed(2) + ')' : x.toFixed(2)), meaning: 'how far the point is to the side of the axis. It is the glowing line from the axis to the point.' },
+      { key: 'Z', min: 2, max: 6, step: 0.05, value: 4, unit: 'm deep', fmt: x => x.toFixed(2), meaning: 'the depth: how far the point is along the axis. It is the glowing line on the axis. It divides: push the point away and its pixel slides towards the middle.' },
+      { key: 'cx', min: 200, max: 440, step: 2, value: 320, unit: 'pixels: where the axis hits the sensor', fmt: x => x.toFixed(0), meaning: 'the pixel column where the axis hits the sensor. Slide it and the sensor shifts sideways on the plane. The ray does not move, but the pixel number of the red dot changes, because pixels are counted from the edge of the sensor.' }],
+    result: v => { const u = v.fx * v.X / v.Z + v.cx; return { text: u.toFixed(0) + (u < 0 || u > 640 ? '   the point lands outside the sensor (0 to 640)' : '   pixels from the left edge of the sensor'), ok: u >= 0 && u <= 640 }; },
+    scene: (v, C, cc) => { const it = [], O = [0, 0, 1.3], df = 1.6 * v.fx / 800, k = df / v.fx, P = [v.X, v.Z, 1.3 + 0.45], hit = V3.mix(O, P, df / v.Z), x0 = (0 - v.cx) * k, x1 = (640 - v.cx) * k, hh = 240 * k, q = [[x0, df, 1.3 - hh], [x1, df, 1.3 - hh], [x1, df, 1.3 + hh], [x0, df, 1.3 + hh]]; groundGrid(it, C, 4);
+      it.push({ t: 'poly', pts: q, fill: tint(cc.cx, 0.16) }); for (let n = 0; n < 4; n++) it.push({ t: 'line', a: q[n], b: q[(n + 1) % 4], col: cc.cx, w: 1.8, key: 'cx' });
+      it.push({ t: 'line', a: O, b: [0, 6.3, 1.3], col: C.soft, w: 1.2, dash: true }, { t: 'line', a: O, b: P, col: C.ink, w: 1.8 }, { t: 'line', a: P, b: [P[0], P[1], 0], col: C.faint, w: 1, dash: true });
+      it.push({ t: 'line', a: [0, 0, 0.5], b: [0, df, 0.5], col: cc.fx, w: 3, key: 'fx' }, { t: 'line', a: [0, v.Z, 1.3], b: [v.X, v.Z, 1.3], col: cc.X, w: 3, key: 'X' }, { t: 'line', a: O, b: [0, v.Z, 1.3], col: cc.Z, w: 3, key: 'Z' });
+      it.push({ t: 'pt', p: O, r: 7, col: C.ink }, { t: 'pt', p: P, r: 8, col: C.ink }, { t: 'pt', p: hit, r: 6, col: C.red }, { t: 'pt', p: [0, df, 1.3], r: 5, col: cc.cx, key: 'cx' });
+      it.push({ t: 'label', p: O, s: 'camera centre', col: C.ink, dx: -10, dy: 22 }, { t: 'label', p: P, s: 'the point', col: C.ink, dy: -16 }, { t: 'label', p: hit, s: 'u', col: C.red, dx: 14, dy: -12 }, { t: 'label', p: [0, df / 2, 0.5], s: 'fx', col: cc.fx, dy: 18, key: 'fx' }, { t: 'label', p: [v.X / 2, v.Z, 1.3], s: 'X', col: cc.X, dy: -14, key: 'X' }, { t: 'label', p: [0, v.Z / 2, 1.3], s: 'Z', col: cc.Z, dx: -14, dy: -10, key: 'Z' }, { t: 'label', p: q[3], s: 'pixel 0', col: cc.cx, dy: -12, key: 'cx' }, { t: 'label', p: [0, df, 1.3], s: 'cx', col: cc.cx, dx: 16, dy: 14, key: 'cx' }); return it; } },
+
+  depth: { left: 'Z', ratio: '16 / 10', target: [0, 2.6, 1.0], dist: 10.5, parts: [{ frac: [[{ t: 'f' }, ' x ', { t: 'b' }], [{ t: 'd' }]] }],
+    terms: [
+      { key: 'f', min: 400, max: 1400, step: 10, value: 800, unit: 'pixels: focal length', fmt: x => x.toFixed(0), meaning: 'the focal length of both cameras. The picture planes move with it. A longer lens magnifies the shift, so the same shift then belongs to a point further away.' },
+      { key: 'b', min: 0.2, max: 2.4, step: 0.02, value: 1.2, unit: 'm: step between the two cameras', fmt: x => x.toFixed(2), meaning: 'the baseline: the glowing line between the two camera centres. A bigger step makes every shift bigger, so depth is easier to measure.' },
+      { key: 'd', min: 150, max: 700, step: 2, value: 300, unit: 'pixels: shift between the two pictures', fmt: x => x.toFixed(0), meaning: 'the shift: how far the point sits from the middle in picture 1, plus how far in picture 2. The two glowing pieces together are d. It divides: a small shift means a far point.' }],
+    result: v => ({ text: (v.f * v.b / v.d).toFixed(2) + ' m   the depth where the two rays cross' }),
+    scene: (v, C, cc) => { const it = [], Z = v.f * v.b / v.d, df = 1.2 * v.f / 800, cams = [[-v.b / 2, 0, 1.2], [v.b / 2, 0, 1.2]], P = [0, Z, 1.2]; groundGrid(it, C, 5);
+      it.push({ t: 'line', a: cams[0], b: cams[1], col: cc.b, w: 3.5, key: 'b' }, { t: 'label', p: [0, 0, 1.2], s: 'b', col: cc.b, dy: 20, key: 'b' });
+      cams.forEach((O, n) => { const hit = V3.mix(O, P, df / Z), pc = [O[0], df, 1.2], q = [[O[0] - 0.75, df, 0.7], [O[0] + 0.75, df, 0.7], [O[0] + 0.75, df, 1.7], [O[0] - 0.75, df, 1.7]], colr = n ? C.orange : C.blue;
+        it.push({ t: 'poly', pts: q, fill: tint(colr, 0.14) }); for (let m = 0; m < 4; m++) it.push({ t: 'line', a: q[m], b: q[(m + 1) % 4], col: colr, w: 1.5 });
+        it.push({ t: 'line', a: O, b: [O[0], Math.max(Z, df) + 0.6, 1.2], col: C.soft, w: 1, dash: true }, { t: 'line', a: O, b: P, col: colr, w: 1.8 }, { t: 'line', a: [O[0], 0, 0.55], b: [O[0], df, 0.55], col: cc.f, w: 3, key: 'f' }, { t: 'line', a: pc, b: hit, col: cc.d, w: 4, key: 'd' });
+        it.push({ t: 'pt', p: O, r: 7, col: colr }, { t: 'pt', p: hit, r: 5, col: C.red }, { t: 'label', p: O, s: 'camera ' + (n + 1), col: colr, dx: n ? 44 : -44, dy: 6 }); });
+      it.push({ t: 'line', a: [0, 0, 0.02], b: [0, Z, 0.02], col: C.green, w: 2.5 }, { t: 'label', p: [0, Z / 2, 0.02], s: 'Z', col: C.green, dx: 14 }, { t: 'pt', p: P, r: 8, col: C.ink }, { t: 'label', p: P, s: 'the point', col: C.ink, dy: -16 }, { t: 'label', p: [-v.b / 2, df / 2, 0.55], s: 'f', col: cc.f, dx: -14, key: 'f' }); return it; } },
+};
 
 /* ---- revision table: every note of every set, with its review state ---------------------------------------------------- */
 function reviewTable(plugin, el) {
@@ -745,7 +793,8 @@ module.exports = class GeometryPlayground extends Plugin {
         else if (word === 'pivot') pivot(el);
         else if (word === 'view3d') view3d(el, words[1]);
         else if (word === 'formula' && FORMULAS[words[1]]) formulaWidget(el, FORMULAS[words[1]]);
-        else make('div', el, { textContent: 'playground: unknown "' + source.trim() + '". Use distortion, triangulation, icp, undistort, pivot, view3d <scene>, or formula ' + Object.keys(FORMULAS).join(' | ') + '.' });
+        else if (word === 'formula3d' && FORMULAS3D[words[1]]) formulaWidget(el, FORMULAS3D[words[1]], true);
+        else make('div', el, { textContent: 'playground: unknown "' + source.trim() + '". Use distortion, triangulation, icp, undistort, pivot, view3d <scene>, formula3d pinhole | depth, or formula ' + Object.keys(FORMULAS).join(' | ') + '.' });
       } catch (e) { make('div', el, { textContent: 'playground error: ' + e.message }); }
     });
     this.registerMarkdownCodeBlockProcessor('review', (source, el, ctx) => { try { reviewBlock(this, el, ctx.sourcePath); } catch (e) { make('div', el, { textContent: 'review error: ' + e.message }); } });

@@ -27,13 +27,14 @@ every change. The how-to is in the skill: `<skill>/SKILL.md`.
 | `("exercise", [(task, solution)])` | task, solution folded shut | no | yes |
 | automatic | links between notes, review buttons, Before / Next / Map | no | yes |
 
-## What the plug-in knows (version 0.6.0)
+## What the plug-in knows (version 0.7.0)
 
 - **Drawings:** distortion, triangulation, icp, undistort, pivot.
 - **Formulas (30):** pinhole, depth, radial, kmatrix, extrinsic, back, tangential, fisheye, ucm, weak, rolling, port,
   box, depthdist, plane, pp, size, fpix, fxfy, sensor, aspect, aperture, light, blur, focus, dof, diffraction, snr,
   range, vignette.
 - **3D scenes to turn (6):** parts, pinhole, frames, sphere, lens, cloud.
+- **Formulas inside a 3D scene (2):** pinhole, depth.
 - **Review:** `review` (two buttons per note), `review-list`, `review-table` (the note "Review today").
 
 ## The sets in Obsidian
@@ -58,6 +59,9 @@ from motion and others). Their sources are in this folder and can be built into 
 - 2026-12-16 v0.5: nine drawings for light and sharpness.
 - 2026-12-16 v0.6: fix: text that changes sits in boxes of fixed height, so drawings no longer jump. New: 3D drawings
   you turn by dragging. New: revision table. Folder colours. Test folder. Vault renamed to "Study Notes".
+- 2026-12-16 v0.7: new look for all formulas (the user found them "not appealing"): terms as coloured chips with their
+  number below, fractions stacked as in a book, coloured sliders, the result in its own box, a tinted line for the
+  meaning. New: formulas inside a 3D scene (`formula3d pinhole`, `formula3d depth`); the chosen term glows in the scene.
 - 2026-12-16: the tools and the app moved into the skill folder, which is now a git repository. The notes folder got
   its own local history. New: `scripts/install_app.sh`, `scripts/test_plugin.sh`, `scripts/restart_obsidian.sh`.
 
@@ -72,6 +76,16 @@ from motion and others). Their sources are in this folder and can be built into 
 - Structure from motion and the older sets are not in Obsidian yet.
 
 ## Ideas not built
+
+On top of the 3D scenes (offered to the user on 16 Dec 2026, none chosen yet):
+
+- Two linked views: the 3D scene and, beside it, the picture the camera in the scene would take.
+- Touchable formula inside a 3D scene: click a term, its part lights up in 3D.
+- Real scan data in a scene (an Open3D scan exported to a small file), with the clean, thin out, floor and group steps as sliders.
+- A play button: a method running step by step in 3D (a ray travelling, ICP rounds, a camera walking around a statue).
+- Guess first, then reveal: click where you think the point lands, then see the answer.
+- Zoom and pan; click a part to read what it is; a measure tool.
+- WebGL drawing for clouds of 100 000 dots (the canvas drawing is fine up to a few thousand).
 
 - Summary table of the content of each set (terms and formulas to know).
 - Real scan data (Open3D) in the point cloud notes, in place of the made-up chair.

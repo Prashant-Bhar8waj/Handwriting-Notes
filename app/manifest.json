@@ -1,7 +1,7 @@
 {
   "id": "geometry-playground",
   "name": "Geometry Playground",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "minAppVersion": "1.0.0",
   "description": "Small interactive drawings inside notes: lens distortion, depth from two photos, lining up two point clouds.",
   "author": "Prashant",

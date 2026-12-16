@@ -35,6 +35,9 @@ and gets a link: `ln -s <skill>/tools/<file> /Users/prashantbhardwaj/ERA/handwri
 - Do not remake, convert or re-import an existing set unless the user says so. New sets and new features are fine when asked.
 - Nothing cursive or slanted. Obsidian notes use the Apple Notes colours (title blue, headings orange, lead-ins green, source line grey).
 - Trials go into `Test/` in the vault (Apple Notes: titles starting with "T"), never next to real notes.
+- For anything with depth, the default picture is a 3D scene the user can turn by dragging (`view3d`). The user said on
+  16 Dec 2026: "lets follow the drag scene kind of pictures from now on". This is for new notes and new sets; existing
+  sets still change only when the user says so. Keep a still picture beside it, so the note also works in Apple Notes.
 - No sound in notes for now. The iPhone is not needed for now.
 - Never invent a number: compute it, or mark it as made up. Mark things from memory as such.
 - Apple Notes: never move notes with pictures by script, never mix two sets in "Imported Notes" (see the import section).
@@ -257,8 +260,16 @@ $PY make_obsidian_notes.py notes_<topic> video_notes/<name>/diagrams          # 
   with scenes `parts | pinhole | frames | sphere | lens | cloud`. Press and drag turns the view; some scenes have
   sliders. A new scene is one entry in `SCENES` in `main.js`: `title`, `target`, `dist`, `sliders`, and `build(v, C, cache)`
   that returns `{items, text, ok}`; items are lines, points, see-through polygons and labels in 3D (z up).
-  The user called these "perfect". Use one wherever a set has a 3D idea; keep a still picture or GIF beside it for
+  The user called these "perfect" and made them the default for 3D ideas (see the standing rules). Use one wherever a set has a 3D idea; keep a still picture or GIF beside it for
   Apple Notes. Try a new scene in a note in `<vault>/Test/` first.
+- **Formula inside a 3D scene:** `("live", "formula3d pinhole")` or `"formula3d depth"`. An entry in `FORMULAS3D` is like
+  a formula entry, but with `target`, `dist` and `scene(v, C, cc)` that returns 3D items; give every item that belongs
+  to a term `key: '<term>'` so it glows when the term is chosen. Prefer this over a flat formula drawing for new notes
+  whenever the idea has depth.
+- **How a formula looks** (redone in v0.7 after the user said the formulas were "not appealing"): each term is a coloured
+  chip with its current number below it; a division is written as a stacked fraction with `{frac: [[top parts], [bottom
+  parts]]}`; the result sits in its own box; the slider of a term has the term's colour. Write the result text as
+  "<number and unit>   <sentence>" with three spaces between: the first part goes into the box.
 - **Nothing may jump when a value changes** (the user's complaint: text wrapped to a new line and pushed the drawing
   down). Every text that changes with a slider sits in a box of fixed height. Keep that when adding widgets.
 - **Revision table:** the vault note "Review today" holds a `review-table` block: what to revise now, a count per set,

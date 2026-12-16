@@ -1,0 +1,12 @@
+/* Notes in Prashant's handwriting font, with the same colours as the Apple Notes sets:
+   title blue #2F80ED, headings orange #E8590C, lead-ins green #12936B, source line grey #8A8A8A. Nothing slanted. */
+.markdown-rendered, .markdown-source-view.mod-cm6 .cm-content { font-family: "PrashantHandwriting", var(--font-text); font-size: 21px; line-height: 1.5; }
+.inline-title, .markdown-rendered h1, .markdown-source-view.mod-cm6 .cm-header-1 { font-family: "PrashantHandwriting", var(--font-text); color: #2F80ED; font-size: 32px; font-weight: normal; }
+.markdown-rendered h2, .markdown-rendered h3, .markdown-source-view.mod-cm6 .cm-header-2, .markdown-source-view.mod-cm6 .cm-header-3 { font-family: "PrashantHandwriting", var(--font-text); color: #E8590C; font-size: 23px; font-weight: normal; }
+.markdown-rendered strong, .markdown-source-view.mod-cm6 .cm-strong { color: #12936B; font-weight: normal; }
+.markdown-rendered em, .markdown-source-view.mod-cm6 .cm-em { font-style: normal; color: #8A8A8A; font-size: 15px; }
+.markdown-rendered, .markdown-rendered *, .markdown-source-view.mod-cm6 .cm-content * { font-style: normal; }
+.markdown-rendered .callout { font-family: "PrashantHandwriting", var(--font-text); border-radius: 6px; }
+.markdown-rendered .callout-title-inner, .markdown-rendered .callout-title-inner strong { font-weight: normal; }
+.markdown-rendered .callout[data-callout="question"] { --callout-color: 47, 128, 237; }
+.markdown-rendered .callout[data-callout="success"] { --callout-color: 18, 147, 107; }
